@@ -13,23 +13,22 @@ A personal space to plan, journal and live your list. Live at goventi.com.
 
 ## How it's built
 
-- Cloudflare Pages serves `public/` (plain HTML, CSS and ES modules, no build step).
-- Pages Functions serve the API at `/api/*` (`functions/api/[[path]].js` hands off to `src/api.js`).
+- One Cloudflare Worker (`src/worker.js`). It serves `public/` as static files (plain HTML, CSS and ES modules, no build step) and runs the API at `/api/*` (`src/api.js`).
+- `wrangler.jsonc` holds the Worker's settings: the static files, and the D1 binding `DB` to the database `goventi`.
 - Cloudflare D1 stores everything. Tables are created on first request (`src/schema.js`). The shared collection lives in `src/catalog.js`.
 - Passkeys use `@simplewebauthn/server`. A passkey is tied to the domain it was made on, so make yours on goventi.com.
 
 ## Cloudflare settings
 
+The Worker `goventi` deploys from GitHub (Workers Builds) on every push to `main`.
+
 | Setting | Value |
 | --- | --- |
-| Production branch | `main` |
-| Framework preset | None |
 | Build command | `npm run build` |
-| Build output directory | `public` |
-| D1 binding | variable `DB`, database `goventi` |
-| Secret | `INVITE_CODE`, a phrase you choose |
+| Deploy command | `npx wrangler deploy` |
+| Secret | `INVITE_CODE`, a phrase you choose (set in the dashboard) |
 
-There is no `wrangler.toml` on purpose, so the dashboard bindings stay in charge.
+The D1 binding comes from `wrangler.jsonc`, so don't add it in the dashboard.
 
 ## Run it locally
 
