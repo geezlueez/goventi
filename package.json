@@ -1,0 +1,19 @@
+{
+  "name": "goventi",
+  "version": "1.0.0",
+  "description": "goventi.com: a personal space to plan, journal and live your list",
+  "scripts": {
+    "build": "echo Static site with Pages Functions. Nothing to build.",
+    "dev": "wrangler pages dev public --d1 DB=local-goventi --binding INVITE_CODE=letmein --port 8788",
+    "test": "node test/api.test.mjs http://localhost:8788"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@simplewebauthn/server": "^14.2.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  },
+  "private": true,
+  "type": "module"
+}
