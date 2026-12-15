@@ -8,6 +8,7 @@ import {
 } from '@simplewebauthn/server';
 import { SCHEMA } from './schema.js';
 import { CATALOG, objectFor, OBJECTS } from './catalog.js';
+import { listAis, createAi, revokeAi, listPages, getPage, deletePage, listActivity, handleMcp } from './ais.js';
 
 const SESSION_DAYS = 30;
 const COOKIE = 'gv_session';
@@ -412,9 +413,32 @@ export async function handle(context) {
       if (parts.length === 1 && m === 'GET') return await listJournal(env, user, url);
       if (parts.length === 2 && m === 'PUT') return await putJournal(env, user, parts[1], request);
     }
+    if (parts[0] === 'ais') {
+      if (parts.length === 1 && m === 'GET') return await listAis(env, user);
+      if (parts.length === 1 && m === 'POST') return await createAi(env, user, request, url);
+      if (parts.length === 2 && m === 'DELETE') return await revokeAi(env, user, parts[1]);
+    }
+    if (parts[0] === 'pages') {
+      if (parts.length === 1 && m === 'GET') return await listPages(env, user);
+      if (parts.length === 2 && m === 'GET') return await getPage(env, user, parts[1]);
+      if (parts.length === 2 && m === 'DELETE') return await deletePage(env, user, parts[1]);
+    }
+    if (path === '/activity' && m === 'GET') return await listActivity(env, user);
     return fail(404, 'Not found.');
   } catch (e) {
     console.error(e);
     return fail(500, 'Something went wrong on our side.');
+  }
+}
+
+// The AI connector at /mcp (see ais.js).
+export async function handleMcpRoute({ request, env }) {
+  if (!env.DB) return fail(500, 'The database is not connected yet.');
+  await ensureSchema(env.DB);
+  try {
+    return await handleMcp(env, request, new URL(request.url));
+  } catch (e) {
+    console.error(e);
+    return json({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Something went wrong on our side.' } }, 500);
   }
 }

@@ -11,11 +11,14 @@ A personal space to plan, journal and live your list. Live at goventi.com.
 - **Journal.** A month calendar. Each day is one page. Write or edit any day.
 - **Bucket list.** The whole list, an add box, and suggestions from one shared collection. Members never see each other's lists.
 
+- **Pages and My AIs.** Each AI you connect gets its own key from My AIs. With it, that AI can make and keep its own pages, which show under Pages in My world. It can't see or write your journal or your list, and it can't touch another AI's pages. Take a key back and that AI stops at once. Every publish and every refusal shows in the activity list.
+
 ## How it's built
 
 - One Cloudflare Worker (`src/worker.js`). It serves `public/` as static files (plain HTML, CSS and ES modules, no build step) and runs the API at `/api/*` (`src/api.js`).
 - `wrangler.jsonc` holds the Worker's settings: the static files, and the D1 binding `DB` to the database `goventi`.
 - Cloudflare D1 stores everything. Tables are created on first request (`src/schema.js`). The shared collection lives in `src/catalog.js`.
+- AIs connect over MCP at `/mcp` (`src/ais.js`). The key goes in the address (`/mcp/gk_...`) or in an `Authorization: Bearer` header. Only a hash of each key is stored. Tools: `publish_page`, `list_my_pages`, `read_my_page`, `delete_my_page`. Page bodies are Markdown, rendered safely in the browser (`public/md.js`).
 - Passkeys use `@simplewebauthn/server`. A passkey is tied to the domain it was made on, so make yours on goventi.com.
 
 ## Cloudflare settings

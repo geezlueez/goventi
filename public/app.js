@@ -2,6 +2,7 @@
 import { esc, api, dayKey, parseDay, MONTHS, DOWS, fmtTime } from './util.js';
 import { tableHTML, SLOTS } from './objects.js';
 import { join, signIn, passkeysSupported } from './passkey.js';
+import { renderMarkdown } from './md.js';
 
 const app = document.getElementById('app');
 const state = { me: undefined, items: null, catalog: null };
@@ -32,6 +33,8 @@ async function render() {
     if (path.startsWith('/plan/')) return await viewPlan(decodeURIComponent(path.slice(6)));
     if (path === '/journal' || path.startsWith('/journal/')) return await viewJournal(path.slice(9));
     if (path === '/list') return await viewList();
+    if (path.startsWith('/p/')) return await viewPage(decodeURIComponent(path.slice(3)));
+    if (path === '/ais') return await viewAis();
     go('/', true);
   } catch (e) {
     if (e.status === 401) { state.me = null; return viewSignIn(); }
@@ -63,7 +66,7 @@ function shell(current, body) {
   const link = (href, label, key) => `<a href="${href}" data-link ${current === key ? 'aria-current="page"' : ''}>${label}</a>`;
   return `<header class="topbar"><div class="in">
     <a class="mast" href="/" data-link>Goventi</a>
-    <nav class="nav" aria-label="Pages">${link('/world', 'My world', 'world')}${link('/journal', 'Journal', 'journal')}${link('/list', 'Bucket list', 'list')}</nav>
+    <nav class="nav" aria-label="Pages">${link('/world', 'My world', 'world')}${link('/journal', 'Journal', 'journal')}${link('/list', 'Bucket list', 'list')}${link('/ais', 'My AIs', 'ais')}</nav>
     <button class="linkbtn hide-sm" data-action="signout">Sign out</button>
   </div></header>${body}`;
 }
@@ -206,7 +209,7 @@ function tileHTML(x) {
 }
 
 async function viewWorld() {
-  const [items, journal] = await Promise.all([loadItems(), api('/journal?limit=5')]);
+  const [items, journal, pagesData] = await Promise.all([loadItems(), api('/journal?limit=5'), api('/pages').catch(() => ({ pages: [] }))]);
   const open = items.filter((x) => !x.lived); const lived = items.filter((x) => x.lived);
   const today = dayKey(); const todayPage = journal.pages.find((p) => p.day === today);
   const recent = journal.pages.filter((p) => p.day !== today).slice(0, 4);
@@ -217,6 +220,7 @@ async function viewWorld() {
       <span class="kicker" style="padding-bottom:12px">${esc(state.me.name)} · ${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</span>
     </div>
     <div class="rule" style="margin:24px 0 40px"></div>
+    ${pagesHTML(pagesData.pages)}
     <div class="two">
       <section aria-label="My things" class="fx" style="animation-delay:.15s">
         <div class="secthead"><h2 class="h2">Things</h2><span class="count">${open.length} open</span></div>
@@ -262,6 +266,108 @@ async function viewWorld() {
     putItem(item); viewWorld();
   });
   await wireAddBox(app, () => viewWorld());
+}
+
+// ---------- pages that AIs keep ----------
+function whenText(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const today = new Date(); const y = new Date(); y.setDate(y.getDate() - 1);
+  const day = d.toDateString() === today.toDateString() ? 'today' : d.toDateString() === y.toDateString() ? 'yesterday'
+    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return `${day}, ${fmtTime(iso)}`;
+}
+function pagesHTML(pages) {
+  return `<section aria-label="Pages" class="fx pages" style="animation-delay:.1s">
+    <div class="secthead"><h2 class="h2">Pages</h2><a href="/ais" data-link style="font-size:14px;font-weight:700">My AIs</a></div>
+    ${pages.length ? `<div class="ptiles">${pages.map((p) => `<a class="ptile" href="/p/${esc(p.slug)}" data-link>
+        <span class="pk">Updated ${esc(whenText(p.updatedAt))}</span>
+        <span class="pt">${esc(p.title)}</span>
+        ${p.summary ? `<span class="ps">${esc(p.summary)}</span>` : ''}
+        <span class="pb">Kept by ${esc(p.aiName)}</span></a>`).join('')}</div>`
+      : `<p class="empty">No pages yet. Connect an AI under <a href="/ais" data-link>My AIs</a> and it can keep pages here.</p>`}
+  </section>`;
+}
+
+async function viewPage(slug) {
+  const { page } = await api('/pages/' + encodeURIComponent(slug));
+  app.innerHTML = shell('', `<main class="page">
+    <div class="pagebar fx"><span>Kept by <b>${esc(page.aiName)}</b></span><span>Updated ${esc(whenText(page.updatedAt))}</span></div>
+    <h1 class="h1 fx" style="font-size:clamp(44px,6vw,84px)">${esc(page.title)}</h1>
+    ${page.summary ? `<p class="lede fx">${esc(page.summary)}</p>` : ''}
+    <div class="rule" style="margin:24px 0 36px"></div>
+    <article class="md">${renderMarkdown(page.body)}</article>
+    <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin-top:56px;border-top:1px solid var(--line);padding-top:20px">
+      <a href="/world" data-link style="min-height:44px;display:inline-flex;align-items:center;font-size:15px;font-weight:700">Back to my world</a>
+      <button class="linkbtn" data-remove>Remove this page</button>
+    </div></main>`);
+  app.querySelector('[data-remove]').onclick = async () => {
+    if (!confirm(`Remove "${page.title}"? ${page.aiName} can make it again next time it runs.`)) return;
+    await api('/pages/' + encodeURIComponent(slug), { method: 'DELETE' });
+    go('/world');
+  };
+}
+
+// ---------- my AIs ----------
+async function viewAis(justMade) {
+  const [{ ais }, { activity }] = await Promise.all([api('/ais'), api('/activity')]);
+  const live = ais.filter((a) => !a.revoked); const gone = ais.filter((a) => a.revoked);
+  const card = (a) => `<article class="aicard ${a.revoked ? 'off' : ''}">
+      <div class="aitop"><span class="ainame">${esc(a.name)}</span><span class="aistate">${a.revoked ? 'Key taken back' : a.lastUsedAt ? 'Connected' : 'Waiting for first use'}</span></div>
+      <dl class="aifacts"><div><dt>Key</dt><dd class="mono">gk_••••••${esc(a.hint)}</dd></div>
+        <div><dt>Pages</dt><dd>${a.pages}</dd></div>
+        <div><dt>Last used</dt><dd>${a.lastUsedAt ? esc(whenText(a.lastUsedAt)) : 'Not yet'}</dd></div></dl>
+      <p class="aican">Can make and change its own pages. Can't see or write your journal or your list.</p>
+      ${a.revoked ? '' : `<button class="outline" data-revoke="${esc(a.id)}">Take back key</button>`}
+    </article>`;
+  app.innerHTML = shell('ais', `<main class="page">
+    <h1 class="h1 fx">My AIs</h1>
+    <div class="rule" style="margin:24px 0 40px"></div>
+    <div class="two">
+      <section aria-label="Connected AIs">
+        <div class="secthead"><h2 class="h2">Connected</h2><span class="count">${live.length} with a key</span></div>
+        <div id="newkey"></div>
+        ${live.length ? `<div class="aicards">${live.map(card).join('')}</div>` : '<p class="empty">No AI has a key yet.</p>'}
+        <form class="card connect" id="connect" autocomplete="off" style="margin-top:24px">
+          <h3 class="h2" style="font-size:26px;margin-bottom:6px">Connect an AI</h3>
+          <p style="margin:0 0 14px;color:var(--muted)">Give it a name you'll recognize. You get one address to paste into that AI. Each AI gets its own.</p>
+          <label for="ai-name" class="sr">Name</label>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><input id="ai-name" class="field" name="name" placeholder="Claude, daily news" maxlength="40" style="flex:1;min-width:200px">
+          <button class="btn" type="submit">Make a key</button></div>
+          <p class="error" id="ai-err"></p>
+        </form>
+        ${gone.length ? `<details style="margin-top:28px"><summary style="cursor:pointer;font-weight:700">Keys taken back · ${gone.length}</summary><div class="aicards" style="margin-top:16px">${gone.map(card).join('')}</div></details>` : ''}
+      </section>
+      <aside style="display:flex;flex-direction:column;gap:24px">
+        <div class="card"><h2 class="h2" style="font-size:26px;margin-bottom:10px">How it works</h2>
+          <p style="margin:0 0 10px;line-height:1.55">A key is like a valet key. It opens one door: that AI's own pages. Your journal and your list have no door at all.</p>
+          <p style="margin:0;line-height:1.55">Take a key back and that AI stops at once. Its pages stay until you remove them.</p></div>
+        <div><div class="secthead" style="margin-bottom:6px"><h2 class="h2" style="font-size:26px">Activity</h2></div>
+          <ul class="activity">${activity.length ? activity.map((x) => `<li class="${x.ok ? '' : 'no'}"><span class="when">${esc(whenText(x.at))}</span><span><b>${esc(x.aiName)}</b> ${esc(x.action)}</span></li>`).join('') : '<li><span class="empty" style="font-size:17px">Nothing yet.</span></li>'}</ul></div>
+      </aside>
+    </div></main>`);
+
+  if (justMade) {
+    const box = document.getElementById('newkey');
+    box.innerHTML = `<div class="card keybox"><h3 class="h2" style="font-size:24px;margin-bottom:6px">${esc(justMade.ai.name)} is ready</h3>
+      <p style="margin:0 0 12px">Copy this address now. It won't be shown again. Treat it like a password.</p>
+      <div class="keyrow"><code class="mono" id="addr">${esc(justMade.address)}</code><button class="btn small dark" data-copy>Copy</button></div>
+      <p class="small" style="margin:12px 0 0;color:var(--muted)">In the AI app, add a custom connector and paste this as its address. Apps that ask for a server address and a key separately: address ${esc(justMade.endpoint)}, key is the part after /mcp/.</p></div>`;
+    box.querySelector('[data-copy]').onclick = async (e) => {
+      try { await navigator.clipboard.writeText(justMade.address); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Select and copy'; }
+    };
+  }
+  document.getElementById('connect').onsubmit = async (e) => {
+    e.preventDefault(); const name = e.target.name.value.trim(); const err = document.getElementById('ai-err'); err.textContent = '';
+    if (!name) { err.textContent = 'Give it a name first.'; return; }
+    try { const made = await api('/ais', { method: 'POST', body: { name } }); await viewAis(made); }
+    catch (x) { err.textContent = x.message; }
+  };
+  app.querySelectorAll('[data-revoke]').forEach((b) => b.onclick = async () => {
+    const a = ais.find((x) => x.id === b.dataset.revoke);
+    if (!confirm(`Take back ${a.name}'s key? It stops working right away. Its pages stay.`)) return;
+    await api('/ais/' + a.id, { method: 'DELETE' });
+    viewAis();
+  });
 }
 
 // ---------- plan ----------

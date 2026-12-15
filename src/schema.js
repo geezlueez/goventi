@@ -75,5 +75,41 @@ export const SCHEMA = [
      note TEXT NOT NULL DEFAULT '',
      steps TEXT NOT NULL DEFAULT '[]',
      sort INTEGER NOT NULL DEFAULT 0
-   )`
+   )`,
+  // AI helpers. Each AI gets its own key (stored only as a hash) and can write
+  // only the pages it made. The journal and the list are never open to AIs.
+  `CREATE TABLE IF NOT EXISTS ais (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     name TEXT NOT NULL,
+     key_hash TEXT NOT NULL UNIQUE,
+     key_hint TEXT NOT NULL,
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     last_used_at TEXT,
+     revoked_at TEXT
+   )`,
+  `CREATE INDEX IF NOT EXISTS ais_user ON ais(user_id)`,
+  `CREATE TABLE IF NOT EXISTS pages (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     ai_id TEXT NOT NULL,
+     ai_name TEXT NOT NULL,
+     slug TEXT NOT NULL,
+     title TEXT NOT NULL,
+     summary TEXT NOT NULL DEFAULT '',
+     body TEXT NOT NULL DEFAULT '',
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     updated_at TEXT NOT NULL,
+     UNIQUE (user_id, slug)
+   )`,
+  `CREATE TABLE IF NOT EXISTS ai_activity (
+     id TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     ai_id TEXT,
+     ai_name TEXT NOT NULL,
+     at TEXT NOT NULL,
+     action TEXT NOT NULL,
+     ok INTEGER NOT NULL DEFAULT 1
+   )`,
+  `CREATE INDEX IF NOT EXISTS ai_activity_user ON ai_activity(user_id, at)`
 ];
