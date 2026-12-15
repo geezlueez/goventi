@@ -10,6 +10,7 @@ html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sa
 a{color:var(--red-dark)}
 button{font-family:var(--sans)}
 input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #2F6FEB;outline-offset:3px}
+[hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 @keyframes fadeUp{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
