@@ -1,6 +1,8 @@
+import { pickKind, KINDS } from '../public/kinds.js';
+
 // The shared collection behind the "Add to my world" box. Every member picks
 // from the same list; nobody sees what anyone else picked.
-// object: which piece of art stands for the item on the main page.
+// object: set below from the item's words; the value written here is replaced.
 // steps: [text, note]. "Put it on paper" is added and ticked for every item.
 export const CATALOG = [
   { id: 'seat-1a-tokyo', title: 'Seat 1A to Tokyo', tag: 'Travel', object: 'pass', meta: { from: 'RDU', fromCity: 'Raleigh', to: 'NRT', toCity: 'Tokyo', seat: '1A', cls: 'J' }, reach: 'within', price: '$9,800',
@@ -53,17 +55,12 @@ export const CATALOG = [
     steps: [['Pick the date', ''], ['Tell the team', ''], ['Sleep in', '']] }
 ];
 
-export const OBJECTS = ['pass', 'watch', 'golf', 'club', 'key', 'car', 'passport', 'ticket'];
+// The art is picked from each item's words (public/kinds.js), the same way the page draws it.
+for (const c of CATALOG) c.object = pickKind(c.title, c.tag);
+
+export const OBJECTS = KINDS;
 
 // For something a member types in, pick art from the words.
 export function objectFor(title) {
-  const t = title.toLowerCase();
-  if (/(fly|flight|plane|jet|seat|first class|business class|polaris|lounge|train|express|cruise)/.test(t)) return 'pass';
-  if (/(watch|rolex|patek|omega|clock)/.test(t)) return 'watch';
-  if (/(golf|tee|augusta|pebble|st andrews|masters)/.test(t)) return 'golf';
-  if (/(club|member|membership)/.test(t)) return 'club';
-  if (/(hotel|suite|villa|stay|resort|cabin|house|home)/.test(t)) return 'key';
-  if (/(car|porsche|911|ferrari|drive|truck|bike|motorcycle|boat|yacht)/.test(t)) return 'car';
-  if (/(countr|passport|world|travel|trip|visit)/.test(t)) return 'passport';
-  return 'ticket';
+  return pickKind(title);
 }

@@ -1,6 +1,6 @@
 // goventi in the browser: one page that swaps views by address.
 import { esc, api, dayKey, parseDay, MONTHS, DOWS, fmtTime } from './util.js';
-import { tableHTML, SLOTS } from './objects.js';
+import { tableHTML, SLOTS, kindOf } from './objects.js';
 import { join, signIn, addDevice, passkeysSupported } from './passkey.js';
 import { renderMarkdown } from './md.js';
 
@@ -80,13 +80,13 @@ document.addEventListener('click', async (e) => {
 
 // ---------- sign in ----------
 const SAMPLE = [
-  { id: 's1', object: 'pass', title: 'Seat 1A', meta: { from: 'RDU', fromCity: 'Raleigh', to: 'NRT', toCity: 'Tokyo', seat: '1A', cls: 'J' } },
-  { id: 's2', object: 'watch', title: 'The watch', meta: {} },
-  { id: 's3', object: 'golf', title: 'Pebble Beach', meta: { course: 'Pebble Beach', club: 'Golf Links', tee: '7:40' } },
-  { id: 's4', object: 'club', title: 'The club', meta: { club: 'The Club' } },
-  { id: 's5', object: 'key', title: 'Suite', meta: { hotel: 'The Grand', room: '1801' } },
-  { id: 's6', object: 'car', title: 'Car', meta: {} },
-  { id: 's7', object: 'passport', title: 'Passport', meta: { stamp: 'NRT' } }
+  { id: 's1', title: 'Seat 1A to Tokyo', meta: { toCity: 'Tokyo' } },
+  { id: 's2', title: 'The watch', meta: {} },
+  { id: 's3', title: 'Tee time at Pebble Beach', meta: { course: 'Pebble Beach', club: 'Golf Links', tee: '7:40' } },
+  { id: 's4', title: 'An Alaska cruise', meta: {} },
+  { id: 's5', title: 'Member of the club', meta: {} },
+  { id: 's6', title: 'Northern lights from a glass cabin', meta: {} },
+  { id: 's7', title: 'Heli-ski in British Columbia', meta: {} }
 ];
 
 function viewSignIn() {
@@ -212,12 +212,20 @@ const ICONS = {
   car: 'M5 21l3-8h18l3 8v6H5zM9 27v3M25 27v3M10 21h2M22 21h2',
   watch: 'M17 9a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM13 9l1-6h6l1 6M13 25l1 6h6l1-6M17 13v4l3 2',
   golf: 'M10 30V4l14 5-14 5M6 30h12', key: 'M6 28V10l11-6 11 6v18zM14 28v-8h6v8',
-  passport: 'M8 4h18v26H8zM17 12a5 5 0 1 0 0 10 5 5 0 0 0 0-10z', ticket: 'M17 4l4 9 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z'
+  passport: 'M8 4h18v26H8zM17 12a5 5 0 1 0 0 10 5 5 0 0 0 0-10z', ticket: 'M17 4l4 9 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z',
+  anchor: 'M17 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 10v20M10 15h14M5 20c0 6 6 10 12 10s12-4 12-10', mountain: 'M3 28l10-16 6 8 4-5 8 13z',
+  glass: 'M11 4h12l-1 12a5 5 0 0 1-10 0zM17 21v9M12 30h10', disc: 'M17 4a13 13 0 1 1 0 26 13 13 0 0 1 0-26zM17 14a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'
+};
+// Each drawn object gets the nearest small icon for the My world tiles.
+const ICON_OF = {
+  window: 'pass', wings: 'pass', label: 'pass', porthole: 'anchor', helm: 'anchor', aurora: 'mountain', summit: 'mountain',
+  compass: 'passport', postcard: 'passport', passport: 'passport', glass: 'glass', watch: 'watch', alarm: 'watch',
+  club: 'club', hanger: 'club', carkey: 'car', hotelkey: 'key', housekey: 'key', golf: 'golf', vinyl: 'disc'
 };
 function tileHTML(x) {
   const pct = x.total ? Math.round((x.done / x.total) * 100) : 0;
   return `<article class="tile">
-    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" fill="none" stroke="#D7261E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[x.object] || ICONS.ticket}"/></svg>
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" fill="none" stroke="#D7261E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[ICON_OF[kindOf(x)]] || ICONS.ticket}"/></svg>
     <span class="t">${esc(x.title)}</span>
     <span class="tg">${esc(x.tag)} · ${x.reach === 'within' ? 'Within reach' : 'Working toward'}</span>
     <div class="prog" aria-label="${x.done} of ${x.total} steps"><i style="width:${pct}%"></i></div>

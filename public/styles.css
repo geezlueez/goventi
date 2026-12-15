@@ -73,8 +73,60 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{
 
 /* objects */
 .obj{position:absolute;display:block;color:inherit;text-decoration:none;cursor:pointer;transform:rotate(var(--r));animation:drop .9s var(--ease) both,bob 6s ease-in-out infinite;transition:filter .3s}
-.obj:hover{filter:drop-shadow(0 20px 18px rgba(0,0,0,.28));z-index:20}
+.obj{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.obj>*{transition:transform .35s var(--ease)}
+.obj:hover,.obj:focus-visible{filter:drop-shadow(0 20px 18px rgba(0,0,0,.28));z-index:20}
+.obj:hover>*,.obj:focus-visible>*{transform:translateY(-8px) scale(1.04)}
+.obj::after{content:'Open the plan';position:absolute;left:50%;bottom:-34px;white-space:nowrap;padding:6px 10px;background:var(--ink);color:var(--paper);font:700 11px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;opacity:0;transform:translate(-50%,6px) rotate(calc(-1 * var(--r)));transition:opacity .25s,transform .25s;pointer-events:none}
+.signin .obj::after{display:none}
+.obj:hover::after,.obj:focus-visible::after{opacity:1;transform:translate(-50%,0) rotate(calc(-1 * var(--r)))}
 .obj .hand{position:absolute;inset:0}.obj .hand>i{position:absolute;inset:0;display:block}
+/* drawn objects (objects.js). Only animated parts get a box origin; parts with a transform attribute don't. */
+.o{display:block;overflow:visible}
+.o .swing,.o .rock,.o .needle,.o .spin,.o .tassel,.o .bow,.o .stamp,.o .postmark,.o .seal,.o .sea,.o .berg,.o .drift,.o .snow,.o .bub,.o .zz,.o .sheen,.o .curtain{transform-box:fill-box}
+.o .swing{transform-origin:50% 0;animation:sway 5.5s ease-in-out infinite}
+.o .tassel{transform-origin:50% 0;animation:sway 2.8s ease-in-out infinite}
+.o .rock{transform-origin:50% 50%;animation:rock 7s ease-in-out infinite alternate}
+.o .needle{transform-origin:50% 50%;animation:settle 8s ease-in-out infinite}
+.o .spin{transform-origin:50% 50%;animation:spin 6s linear infinite}
+.o .drift{animation:drift 26s linear infinite}
+.o .sea{animation:waves 3.2s linear infinite}
+.o .berg{animation:berg 9s ease-in-out infinite alternate}
+.o .glow{animation:glow 4s ease-in-out infinite}
+.o .twinkle{animation:twinkle 2.6s ease-in-out infinite}
+.o .curtain{transform-origin:50% 100%;animation:curtain 7s ease-in-out infinite alternate}
+.o .curtain.c2{animation-duration:9s;animation-delay:-3s}
+.o .snow{animation:snowfall 7s linear infinite}.o .snow.s2{animation-delay:-3.5s}
+.o .bub{transform-origin:50% 50%;animation:bub 2.8s ease-in infinite}
+.o .zz{transform-origin:0 100%;animation:zz 3.6s ease-in-out infinite}
+.o .sheen{animation:sheen 5s ease-in-out infinite}
+.o .led{animation:led 1.6s steps(2,jump-none) infinite}
+.o .ink{stroke-dasharray:140;animation:ink2 6s ease-in-out infinite}
+.o .bow{transform-origin:50% 100%;animation:bow 4s ease-in-out infinite}
+.o .stamp,.o .postmark{transform-origin:50% 50%;animation:thump .55s cubic-bezier(.3,1.6,.5,1) 2.2s both}
+.o .seal{transform-origin:50% 50%;animation:seal 5s ease-in-out infinite}
+.o .holo{animation:holo 5s linear infinite}
+.o .glint{animation:glint 4.5s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:rotate(3.5deg)}50%{transform:rotate(-3.5deg)}}
+@keyframes rock{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}
+@keyframes settle{0%{transform:rotate(-26deg)}25%{transform:rotate(14deg)}45%{transform:rotate(-7deg)}65%{transform:rotate(3deg)}80%,100%{transform:rotate(0)}}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(-190px)}}
+@keyframes waves{0%{transform:translate(0,0)}50%{transform:translate(-12px,2px)}100%{transform:translate(-24px,0)}}
+@keyframes berg{from{transform:translateX(0)}to{transform:translateX(-10px)}}
+@keyframes glow{0%,100%{opacity:.75}50%{opacity:1}}
+@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.15}}
+@keyframes curtain{from{transform:translateX(-8px) skewX(-6deg);opacity:.75}to{transform:translateX(8px) skewX(6deg);opacity:1}}
+@keyframes snowfall{0%{transform:translateY(-70px);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translateY(70px);opacity:0}}
+@keyframes bub{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-78px);opacity:0}}
+@keyframes zz{0%,100%{transform:translate(0,4px);opacity:.25}50%{transform:translate(4px,-6px);opacity:1}}
+@keyframes sheen{0%,55%{transform:translateX(0)}100%{transform:translateX(560px)}}
+@keyframes led{0%{opacity:1}100%{opacity:.15}}
+@keyframes ink2{0%{stroke-dashoffset:140}40%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:-140}}
+@keyframes bow{0%,80%,100%{transform:scale(1)}88%{transform:scale(1.12,.92)}94%{transform:scale(.96,1.06)}}
+@keyframes thump{from{transform:scale(2.2);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes seal{0%,90%,100%{transform:scale(1)}95%{transform:scale(1.08)}}
+@keyframes holo{to{filter:hue-rotate(360deg)}}
+@keyframes glint{0%,100%{filter:brightness(1)}50%{filter:brightness(1.25)}}
 .pass{width:270px;background:#FFFDF7;font-family:var(--mono);box-shadow:0 16px 34px -16px rgba(0,0,0,.55)}
 .pass .top{display:flex;justify-content:space-between;padding:8px 14px;background:var(--ink);color:var(--paper);font-size:11px;letter-spacing:.16em;text-transform:uppercase}
 .pass .route{padding:12px 14px;display:flex;justify-content:space-between;align-items:center}
@@ -303,7 +355,9 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{
   .hero{grid-template-columns:minmax(0,1fr)}
   .table{height:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:28px 20px;padding:20px 0}
   .table .obj{position:relative;left:auto!important;top:auto!important}
+  .table .o{width:auto;height:180px}
   .more{position:static;width:100%;text-align:center}
 }
+@media (max-width:520px){.table{gap:36px 8px}.table .o{height:150px}}
 @media (max-width:860px){.two,.cards{grid-template-columns:minmax(0,1fr)}.hide-sm{display:none!important}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

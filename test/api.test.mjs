@@ -75,7 +75,7 @@ ok(cat.length >= 10, `shared collection has ${cat.length} items`);
 const tokyo = (await shelley.call('/items', 'POST', { catalogId: 'seat-1a-tokyo' })).data.item;
 ok(tokyo && tokyo.steps[0].text === 'Put it on paper' && tokyo.steps[0].done && tokyo.total === 5, 'pick from collection copies steps, first one ticked');
 const mine = (await shelley.call('/items', 'POST', { title: 'see the pyramids from a private plane' })).data.item;
-ok(mine.title === 'See the pyramids from a private plane' && mine.object === 'pass', 'free-text item gets a title case and a fitting object');
+ok(mine.title === 'See the pyramids from a private plane' && mine.object === 'window', 'free-text item gets a title case and a fitting object');
 let it = tokyo;
 for (const s of it.steps.slice(1, -1)) it = (await shelley.call(`/items/${it.id}/steps/${s.id}`, 'PATCH', { done: true })).data.item;
 ok(!it.lived && it.done === 4, 'progress counts steps');
