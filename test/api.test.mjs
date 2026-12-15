@@ -156,5 +156,25 @@ ok((await mcp(made.address, { jsonrpc: '2.0', id: 3, method: 'tools/list' })).st
 ok((await shelley.call('/pages')).data.pages.length === 1, 'its pages stay');
 ok((await shelley.call('/pages/daily-readout', 'DELETE')).data.ok && (await shelley.call('/pages')).data.pages.length === 0, 'the member can remove a page');
 ok((await shelley.call('/ais', 'POST', { name: 'x' }, { origin: 'https://evil.example' })).status === 403, 'making a key from another site is refused');
+// adding a second device to the same account
+const dc = (await shelley.call('/devices/code', 'POST')).data;
+ok(/^[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}$/.test(dc.code || ''), 'signed in, get a one-time device code');
+ok((await new Client().call('/devices/code', 'POST')).status === 401, 'a code needs sign-in');
+ok((await new Client().call('/auth/device/options', 'POST', { code: 'AAAAA-BBBBB' })).status === 400, 'a wrong code is refused');
+const phone = new Client(), keyP = new Authenticator();
+const po = await phone.call('/auth/device/options', 'POST', { code: dc.code.toLowerCase().replace('-', ' ') });
+ok(po.status === 200 && po.data.options.user.name === 'Shelley', 'the code works typed in lower case with a space');
+const pv = await phone.call('/auth/device/verify', 'POST', { challengeId: po.data.challengeId, response: keyP.create(po.data.options) });
+ok(pv.status === 200 && pv.data.user.name === 'Shelley', 'the new device makes its own passkey and is signed in');
+ok((await phone.call('/items')).data.items.length === (await shelley.call('/items')).data.items.length, 'the new device sees the same account');
+ok((await new Client().call('/auth/device/options', 'POST', { code: dc.code })).status === 400, 'a code works only once');
+const phone2 = new Client();
+const l2 = await login(phone2, keyP);
+ok(l2.status === 200 && l2.data.user.name === 'Shelley', 'the new device signs in with its own passkey later');
+const devs = (await shelley.call('/devices')).data.devices;
+ok(devs.length === 2, 'Devices lists both passkeys');
+ok((await other.call('/devices/' + encodeURIComponent(devs[1].id), 'DELETE')).status === 404, 'another member cannot remove the passkey');
+ok((await shelley.call('/devices/' + encodeURIComponent(devs[1].id), 'DELETE')).data.ok, 'remove a passkey');
+ok((await shelley.call('/devices/' + encodeURIComponent(devs[0].id), 'DELETE')).status === 400, 'the last passkey cannot be removed');
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

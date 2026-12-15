@@ -274,6 +274,9 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{
 .md td{border-bottom:1px solid var(--rule);padding:10px 12px}
 .md .up{color:#1E7A3C;font-weight:700}.md .down{color:var(--red-dark);font-weight:700}
 
+/* ----- devices ----- */
+.devcode{font-size:clamp(30px,4vw,44px);font-weight:700;letter-spacing:.08em;background:var(--paper);border:2px dashed var(--ink);padding:14px 18px;text-align:center}
+
 /* ----- my AIs ----- */
 .aicards{display:grid;gap:16px}
 .aicard{background:var(--white);border:1px solid var(--card-line);border-left:6px solid var(--red);padding:20px;display:flex;flex-direction:column;gap:12px}

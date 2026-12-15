@@ -65,3 +65,12 @@ export async function signIn() {
     return await api('/auth/login/verify', { method: 'POST', body: { challengeId, response: credentialJSON(cred) } });
   } catch (e) { throw new Error(friendly(e)); }
 }
+
+// A new device for an existing member: the code comes from a device that is already signed in.
+export async function addDevice(code) {
+  try {
+    const { challengeId, options } = await api('/auth/device/options', { method: 'POST', body: { code } });
+    const cred = await navigator.credentials.create({ publicKey: creationOptions(options) });
+    return await api('/auth/device/verify', { method: 'POST', body: { challengeId, response: credentialJSON(cred) } });
+  } catch (e) { throw new Error(friendly(e)); }
+}

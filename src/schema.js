@@ -111,5 +111,13 @@ export const SCHEMA = [
      action TEXT NOT NULL,
      ok INTEGER NOT NULL DEFAULT 1
    )`,
-  `CREATE INDEX IF NOT EXISTS ai_activity_user ON ai_activity(user_id, at)`
+  `CREATE INDEX IF NOT EXISTS ai_activity_user ON ai_activity(user_id, at)`,
+  // One-time codes for adding a passkey on another device. Stored as a hash,
+  // good for 10 minutes, used once.
+  `CREATE TABLE IF NOT EXISTS device_codes (
+     code_hash TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     expires_at INTEGER NOT NULL,
+     used_at INTEGER
+   )`
 ];

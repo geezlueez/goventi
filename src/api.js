@@ -210,6 +210,86 @@ async function logout(env, request, url) {
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', url, 0) });
 }
 
+// ---------- adding a device ----------
+// Signed in on one device, the member asks for a short code. On the new device
+// they type it, and that device makes its own passkey for the same account.
+const CODE_LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0/O, 1/I/L
+const CODE_MINUTES = 10;
+const normCode = (v) => String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+
+async function makeDeviceCode(env, user) {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  let code = '';
+  for (const b of bytes) code += CODE_LETTERS[b % CODE_LETTERS.length];
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM device_codes WHERE user_id = ? OR expires_at < ?').bind(user.id, now()),
+    env.DB.prepare('INSERT INTO device_codes (code_hash, user_id, expires_at) VALUES (?, ?, ?)')
+      .bind(await sha256(code), user.id, now() + CODE_MINUTES * 60)
+  ]);
+  return json({ code: code.slice(0, 5) + '-' + code.slice(5), minutes: CODE_MINUTES });
+}
+
+async function deviceOptions(env, request, url) {
+  const body = await request.json().catch(() => ({}));
+  const code = normCode(body.code);
+  if (code.length !== 10) return fail(400, 'The code has 10 letters and numbers.');
+  const hash = await sha256(code);
+  const row = await env.DB.prepare('SELECT * FROM device_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?').bind(hash, now()).first();
+  if (!row) return fail(400, 'That code is wrong, used or too old. Make a new one on a signed-in device.');
+  const user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(row.user_id).first();
+  const creds = await env.DB.prepare('SELECT id, transports FROM credentials WHERE user_id = ?').bind(user.id).all();
+  const { rpID } = relyingParty(url);
+  const options = await generateRegistrationOptions({
+    rpName: 'Goventi', rpID, userName: user.name, userDisplayName: user.name,
+    userID: fromB64url(user.webauthn_id), attestationType: 'none',
+    excludeCredentials: creds.results.map((c) => ({ id: c.id, transports: JSON.parse(c.transports || '[]') })),
+    authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' }
+  });
+  const cid = await saveChallenge(env, 'device', options.challenge, { userId: user.id, codeHash: hash });
+  return json({ challengeId: cid, options });
+}
+
+async function deviceVerify(env, request, url) {
+  const body = await request.json().catch(() => ({}));
+  const ch = await takeChallenge(env, body.challengeId, 'device');
+  if (!ch) return fail(400, 'That took too long. Please try again.');
+  const { userId, codeHash } = JSON.parse(ch.data);
+  const { rpID, origin } = relyingParty(url);
+  let result;
+  try {
+    result = await verifyRegistrationResponse({
+      response: body.response, expectedChallenge: ch.challenge, expectedOrigin: origin, expectedRPID: rpID,
+      requireUserVerification: false
+    });
+  } catch (e) {
+    return fail(400, 'The passkey could not be checked. ' + e.message);
+  }
+  if (!result.verified) return fail(400, 'The passkey could not be checked.');
+  // Use the code up now, once. A second device racing with the same code loses here.
+  const used = await env.DB.prepare('UPDATE device_codes SET used_at = ? WHERE code_hash = ? AND user_id = ? AND used_at IS NULL AND expires_at > ?')
+    .bind(now(), codeHash, userId, now()).run();
+  if (!used.meta || used.meta.changes !== 1) return fail(400, 'That code is used or too old. Make a new one on a signed-in device.');
+  const cred = result.registrationInfo.credential;
+  await env.DB.prepare('INSERT INTO credentials (id, user_id, public_key, counter, transports) VALUES (?, ?, ?, ?, ?)')
+    .bind(cred.id, userId, b64url(cred.publicKey), cred.counter || 0, JSON.stringify(cred.transports || [])).run();
+  const user = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(userId).first();
+  const cookie = await startSession(env, userId, url);
+  return json({ ok: true, user: { name: user.name } }, 200, { 'set-cookie': cookie });
+}
+
+async function listDevices(env, user) {
+  const rows = await env.DB.prepare('SELECT id, created_at, transports FROM credentials WHERE user_id = ? ORDER BY created_at').bind(user.id).all();
+  return json({ devices: rows.results.map((r) => ({ id: r.id, createdAt: r.created_at, transports: JSON.parse(r.transports || '[]') })) });
+}
+async function removeDevice(env, user, credId) {
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM credentials WHERE user_id = ?').bind(user.id).first();
+  const row = await env.DB.prepare('SELECT id FROM credentials WHERE id = ? AND user_id = ?').bind(credId, user.id).first();
+  if (!row) return fail(404, 'Not found.');
+  if (n.n <= 1) return fail(400, 'This is your only passkey. Add another device before removing it.');
+  await env.DB.prepare('DELETE FROM credentials WHERE id = ?').bind(credId).run();
+  return json({ ok: true });
+}
+
 // ---------- items ----------
 function shapeItem(row, steps) {
   const list = steps.map((s) => ({ id: s.id, text: s.text, note: s.note, done: !!s.done }));
@@ -384,6 +464,8 @@ export async function handle(context) {
       if (m === 'POST' && parts[1] === 'login' && parts[2] === 'options') return await loginOptions(env, url);
       if (m === 'POST' && parts[1] === 'login' && parts[2] === 'verify') return await loginVerify(env, request, url);
       if (m === 'POST' && parts[1] === 'logout') return await logout(env, request, url);
+      if (m === 'POST' && parts[1] === 'device' && parts[2] === 'options') return await deviceOptions(env, request, url);
+      if (m === 'POST' && parts[1] === 'device' && parts[2] === 'verify') return await deviceVerify(env, request, url);
       return fail(404, 'Not found.');
     }
 
@@ -424,6 +506,11 @@ export async function handle(context) {
       if (parts.length === 2 && m === 'DELETE') return await deletePage(env, user, parts[1]);
     }
     if (path === '/activity' && m === 'GET') return await listActivity(env, user);
+    if (parts[0] === 'devices') {
+      if (parts.length === 1 && m === 'GET') return await listDevices(env, user);
+      if (path === '/devices/code' && m === 'POST') return await makeDeviceCode(env, user);
+      if (parts.length === 2 && m === 'DELETE') return await removeDevice(env, user, decodeURIComponent(parts[1]));
+    }
     return fail(404, 'Not found.');
   } catch (e) {
     console.error(e);

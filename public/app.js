@@ -1,7 +1,7 @@
 // goventi in the browser: one page that swaps views by address.
 import { esc, api, dayKey, parseDay, MONTHS, DOWS, fmtTime } from './util.js';
 import { tableHTML, SLOTS } from './objects.js';
-import { join, signIn, passkeysSupported } from './passkey.js';
+import { join, signIn, addDevice, passkeysSupported } from './passkey.js';
 import { renderMarkdown } from './md.js';
 
 const app = document.getElementById('app');
@@ -35,6 +35,7 @@ async function render() {
     if (path === '/list') return await viewList();
     if (path.startsWith('/p/')) return await viewPage(decodeURIComponent(path.slice(3)));
     if (path === '/ais') return await viewAis();
+    if (path === '/devices') return await viewDevices();
     go('/', true);
   } catch (e) {
     if (e.status === 401) { state.me = null; return viewSignIn(); }
@@ -67,7 +68,7 @@ function shell(current, body) {
   return `<header class="topbar"><div class="in">
     <a class="mast" href="/" data-link>Goventi</a>
     <nav class="nav" aria-label="Pages">${link('/world', 'My world', 'world')}${link('/journal', 'Journal', 'journal')}${link('/list', 'Bucket list', 'list')}${link('/ais', 'My AIs', 'ais')}</nav>
-    <button class="linkbtn hide-sm" data-action="signout">Sign out</button>
+    <span class="hide-sm"><a class="linkbtn" href="/devices" data-link>Devices</a><button class="linkbtn" data-action="signout">Sign out</button></span>
   </div></header>${body}`;
 }
 document.addEventListener('click', async (e) => {
@@ -108,6 +109,12 @@ function viewSignIn() {
             <button class="btn" type="submit">Make my passkey</button>
             <span class="small">Your phone or computer saves a passkey for Goventi. No password to remember.</span>
           </form>
+          <form class="join" id="addform" hidden>
+            <label>Code from your other device<input class="field" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required maxlength="14" placeholder="ABCDE-12345"></label>
+            <button class="btn" type="submit">Make a passkey here</button>
+            <span class="small">Already signed in somewhere? There, open Devices and click Add a device to get a code.</span>
+          </form>
+          <button class="linkbtn" data-action="showadd" style="align-self:flex-start">Add this device to my account</button>
           <p class="error" id="err">${supported ? '' : 'This browser cannot use passkeys. Try Safari, Chrome or Edge.'}</p>
         </div>
       </div>
@@ -122,6 +129,17 @@ function viewSignIn() {
   };
   app.querySelector('[data-action="showjoin"]').onclick = () => {
     const f = document.getElementById('joinform'); f.hidden = !f.hidden; if (!f.hidden) f.name.focus();
+  };
+  const addForm = document.getElementById('addform');
+  const showAdd = () => { addForm.hidden = false; document.getElementById('joinform').hidden = true; addForm.code.focus(); };
+  app.querySelector('[data-action="showadd"]').onclick = () => { if (addForm.hidden) showAdd(); else addForm.hidden = true; };
+  if (location.pathname.replace(/\/+$/, '') === '/add') showAdd();
+  addForm.onsubmit = async (e) => {
+    e.preventDefault(); err.textContent = '';
+    const b = addForm.querySelector('button'); b.disabled = true;
+    try { const r = await addDevice(addForm.code.value.trim()); state.me = r.user; state.items = null; go('/', true); }
+    catch (x) { err.textContent = x.message; }
+    finally { b.disabled = false; }
   };
   document.getElementById('joinform').onsubmit = async (e) => {
     e.preventDefault(); err.textContent = '';
@@ -367,6 +385,52 @@ async function viewAis(justMade) {
     if (!confirm(`Take back ${a.name}'s key? It stops working right away. Its pages stay.`)) return;
     await api('/ais/' + a.id, { method: 'DELETE' });
     viewAis();
+  });
+}
+
+// ---------- devices ----------
+function deviceLabel(d) {
+  const t = d.transports || [];
+  if (t.includes('hybrid')) return 'Passkey on a phone';
+  if (t.includes('internal')) return 'Passkey saved on a device';
+  if (t.includes('usb') || t.includes('nfc')) return 'Security key';
+  return 'Passkey';
+}
+async function viewDevices() {
+  const { devices } = await api('/devices');
+  app.innerHTML = shell('', `<main class="page">
+    <h1 class="h1 fx">Devices</h1>
+    <div class="rule" style="margin:24px 0 40px"></div>
+    <div class="two">
+      <section aria-label="Your passkeys">
+        <div class="secthead"><h2 class="h2">Your passkeys</h2><span class="count">${devices.length}</span></div>
+        <ul class="activity">${devices.map((d, i) => `<li style="grid-template-columns:minmax(0,1fr) auto;align-items:center">
+          <span><b>${esc(deviceLabel(d))}</b><br><span class="when">Added ${esc(new Date(d.createdAt.replace(' ', 'T') + 'Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))}</span></span>
+          ${devices.length > 1 ? `<button class="outline" data-remove="${esc(d.id)}">Remove</button>` : ''}</li>`).join('')}</ul>
+      </section>
+      <aside class="card" id="adddev">
+        <h2 class="h2" style="font-size:26px;margin-bottom:10px">Add a device</h2>
+        <p style="margin:0 0 16px;line-height:1.55">Get a code here, then type it on your Mac or phone. That device makes its own passkey for this account.</p>
+        <button class="btn" data-code>Get a code</button>
+      </aside>
+    </div></main>`);
+  const box = document.getElementById('adddev');
+  box.querySelector('[data-code]').onclick = async () => {
+    const { code, minutes } = await api('/devices/code', { method: 'POST' });
+    box.innerHTML = `<h2 class="h2" style="font-size:26px;margin-bottom:10px">Your code</h2>
+      <div class="devcode mono">${esc(code)}</div>
+      <ol style="margin:16px 0 0;padding-left:20px;line-height:1.7">
+        <li>On the other device, open <b>${esc(location.host)}/add</b></li>
+        <li>Type this code and tap <b>Make a passkey here</b></li>
+        <li>Approve with Face ID, Touch ID or the device PIN</li></ol>
+      <p class="small" style="margin-top:14px">Works once, for the next ${minutes} minutes.</p>
+      <button class="btn ghost small" data-again style="margin-top:8px">Done, refresh the list</button>`;
+    box.querySelector('[data-again]').onclick = () => viewDevices();
+  };
+  app.querySelectorAll('[data-remove]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Remove this passkey? That device will need a new code to sign in again.')) return;
+    await api('/devices/' + encodeURIComponent(b.dataset.remove), { method: 'DELETE' });
+    viewDevices();
   });
 }
 
